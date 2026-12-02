@@ -247,7 +247,9 @@ export function AppLayout() {
 
   // Gateway/network error (502, CORS, connection refused) — server is temporarily
   // unreachable. Keep the token and auto-retry until the machine comes back up.
-  if (me.isError) {
+  // But if we have cached data from a previous successful fetch, use it rather
+  // than showing the reconnect screen (background re-fetch failures are transient).
+  if (me.isError && !me.data) {
     return <ServerDownScreen refetch={() => void me.refetch()} />
   }
 
