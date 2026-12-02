@@ -121,9 +121,12 @@ export function setSessionCookie(res: Response, token: string) {
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: e.NODE_ENV === 'production',
-    // SameSite=None required for cross-origin fetch (app.grassion.com → grassion-api.fly.dev).
-    // Lax in dev avoids the Secure requirement on http://localhost.
-    sameSite: e.NODE_ENV === 'production' ? 'none' : 'lax',
+    // SameSite=Lax + Domain=.grassion.com: cookie is shared across all grassion.com
+    // subdomains so the Vercel edge proxy (app.grassion.com → api.grassion.com)
+    // correctly forwards the session. No longer SameSite=None — that was needed for
+    // the old direct cross-origin fetches and is blocked by Edge tracking protection.
+    sameSite: 'lax',
+    domain: e.NODE_ENV === 'production' ? '.grassion.com' : undefined,
     maxAge: SESSION_TTL_MS,
     path: '/',
   })
@@ -133,8 +136,9 @@ export function clearSessionCookie(res: Response) {
   const e = env()
   res.clearCookie(SESSION_COOKIE, {
     path: '/',
-    sameSite: e.NODE_ENV === 'production' ? 'none' : 'lax',
+    sameSite: 'lax',
     secure: e.NODE_ENV === 'production',
+    domain: e.NODE_ENV === 'production' ? '.grassion.com' : undefined,
   })
 }
 

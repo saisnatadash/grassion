@@ -17,13 +17,21 @@ export function AuthCallbackPage() {
     // the user: first-time users (no GitHub App installed) go to onboarding,
     // returning users go straight to the dashboard.
     fetch('/auth/me', { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        if (!r.ok) {
+          // Session cookie missing or invalid — go back to login rather than
+          // landing on a protected route that will immediately fail auth.
+          navigate('/login?error=callback&reason=session_missing', { replace: true })
+          return null
+        }
+        return r.json() as Promise<{ team?: { githubInstallationId?: number | null } } | null>
+      })
       .then((me) => {
-        const hasInstall = !!(me as { team?: { githubInstallationId?: number | null } } | null)
-          ?.team?.githubInstallationId
+        if (!me) return
+        const hasInstall = !!me?.team?.githubInstallationId
         navigate(hasInstall ? '/' : '/onboarding', { replace: true })
       })
-      .catch(() => navigate('/', { replace: true }))
+      .catch(() => navigate('/login?error=callback&reason=network', { replace: true }))
   }, [navigate])
 
   return (
