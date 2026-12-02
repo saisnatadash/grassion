@@ -110,6 +110,16 @@ function NotificationPanel({
 function ServerDownScreen({ refetch }: { refetch: () => void }) {
   const [countdown, setCountdown] = useState(8)
   const [retries, setRetries] = useState(0)
+
+  // After 3 auto-retries (~24 s) redirect to login unconditionally.
+  // Prevents an infinite loop when the issue is browser-side (CORS, DNS,
+  // cached bundle, tracking protection) rather than true server downtime.
+  useEffect(() => {
+    if (retries < 3) return
+    localStorage.removeItem('grassion_token')
+    window.location.href = '/login'
+  }, [retries])
+
   useEffect(() => {
     const tick = setInterval(() => {
       setCountdown((n) => {
@@ -140,14 +150,12 @@ function ServerDownScreen({ refetch }: { refetch: () => void }) {
         >
           Retry now
         </button>
-        {retries >= 3 && (
-          <button
-            onClick={signInAgain}
-            className="rounded-lg bg-white/5 px-4 py-2 text-xs font-medium text-[#888] hover:bg-white/10 hover:text-white transition-colors"
-          >
-            Sign in again
-          </button>
-        )}
+        <button
+          onClick={signInAgain}
+          className="rounded-lg bg-white/5 px-4 py-2 text-xs font-medium text-[#888] hover:bg-white/10 hover:text-white transition-colors"
+        >
+          Sign in again
+        </button>
       </div>
     </div>
   )

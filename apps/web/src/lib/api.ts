@@ -21,7 +21,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     signal: abort.signal,
     ...init,
     headers: {
-      'content-type': 'application/json',
+      // Only set Content-Type when there is a body. A GET with no body and
+      // Content-Type: application/json triggers a CORS preflight that can be
+      // silently dropped by browser tracking-protection or ISP proxies.
+      ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
       ...(init.headers ?? {}),
     },
   }).finally(() => clearTimeout(timer))
