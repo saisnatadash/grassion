@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined) || 'https://api.grassion.com'
-
 function githubUrl(force = false) {
-  return `${API_URL}/auth/github${force ? '?force=true' : ''}`
+  return `https://api.grassion.com/auth/github${force ? '?force=true' : ''}`
 }
 
 export function LoginPage() {

@@ -2,5 +2,10 @@
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm build",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/auth/me",      "destination": "https://api.grassion.com/auth/me" },
+    { "source": "/auth/logout",  "destination": "https://api.grassion.com/auth/logout" },
+    { "source": "/api/:path*",   "destination": "https://api.grassion.com/api/:path*" },
+    { "source": "/(.*)",         "destination": "/index.html" }
+  ]
 }

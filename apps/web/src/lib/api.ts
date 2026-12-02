@@ -11,7 +11,9 @@ import type {
   ContactInput,
 } from '@grassion/shared'
 
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined) || 'https://api.grassion.com'
+// Empty string → all fetch paths are relative → Vercel edge rewrites proxy them to
+// api.grassion.com with no cross-origin hop (eliminates CORS / tracking-protection blocks).
+const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const abort = new AbortController()
@@ -629,7 +631,7 @@ export const github = {
 }
 
 export function loginUrl(): string {
-  return `${API_URL}/auth/github`
+  return 'https://api.grassion.com/auth/github'
 }
 
 export function installUrl(slug = 'grassion'): string {

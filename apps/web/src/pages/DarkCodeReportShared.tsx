@@ -4,7 +4,7 @@ import { EyeOff } from 'lucide-react'
 import { DarkCodeReportView, type DarkCodeReportData } from './DarkCodeReport.js'
 import { Spinner } from '../components/ui.js'
 
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined) || 'https://grassion-api.fly.dev'
+const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
 
 interface SharePayload extends DarkCodeReportData {
   // shareToken is intentionally NOT returned by the API (no need to echo it back).

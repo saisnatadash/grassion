@@ -28,7 +28,7 @@ export default function JoinPage() {
 
     if (!me.data) {
       // Not signed in — redirect to GitHub OAuth, then come back.
-      window.location.href = `${import.meta.env.VITE_API_URL ?? 'https://grassion-api.fly.dev'}/auth/github`
+      window.location.href = 'https://api.grassion.com/auth/github'
       return
     }
 

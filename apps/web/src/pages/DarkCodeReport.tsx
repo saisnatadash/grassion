@@ -66,7 +66,7 @@ export interface DarkCodeReportData {
 // ── Auth-aware fetch helper ────────────────────────────────────────────────────
 // Mirrors the api.ts request helper so Bearer + cookie auth both work.
 
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined) || 'https://grassion-api.fly.dev'
+const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
 
 async function authedFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = localStorage.getItem('grassion_token')
