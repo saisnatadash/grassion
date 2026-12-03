@@ -15,14 +15,23 @@ import type {
 // api.grassion.com with no cross-origin hop (eliminates CORS / tracking-protection blocks).
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
 
+function getStoredToken(): string | null {
+  try { return localStorage.getItem('grassion_token') } catch { return null }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), 20_000)
+  const token = getStoredToken()
   const res = await fetch(`${API_URL}${path}`, {
     credentials: 'include',
     signal: abort.signal,
     ...init,
     headers: {
+      // Send the session token as a Bearer token (primary auth mechanism).
+      // The API validates Bearer before cookies, so this works even when
+      // the Vercel edge proxy cannot forward the session cookie cross-origin.
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
       // Only set Content-Type when there is a body. A GET with no body and
       // Content-Type: application/json triggers a CORS preflight that can be
       // silently dropped by browser tracking-protection or ISP proxies.

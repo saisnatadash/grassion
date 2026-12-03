@@ -15,14 +15,27 @@ export function AuthCallbackPage() {
       return
     }
 
-    // Session cookie is set server-side. Fetch /auth/me to decide where to send
-    // the user: first-time users (no GitHub App installed) go to onboarding,
-    // returning users go straight to the dashboard.
-    fetch('/auth/me', { credentials: 'include' })
+    // The API embeds the session JWT in the URL hash (#t=...) so the frontend
+    // can store it in localStorage and send it as a Bearer token — this avoids
+    // relying on the session cookie being forwarded through Vercel's edge proxy.
+    const hash = window.location.hash
+    const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash)
+    const sessionToken = hashParams.get('t')
+    if (sessionToken) {
+      try { localStorage.setItem('grassion_token', sessionToken) } catch { /* private mode */ }
+      // Remove token from URL so it doesn't appear in browser history
+      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    }
+
+    // Fetch /auth/me (now authenticated via the stored Bearer token) to decide
+    // where to send the user: returning users go to '/', new users to '/onboarding'.
+    fetch('/auth/me', {
+      credentials: 'include',
+      headers: sessionToken ? { authorization: `Bearer ${sessionToken}` } : {},
+    })
       .then((r) => {
         if (!r.ok) {
-          // Session cookie missing or invalid — go back to login rather than
-          // landing on a protected route that will immediately fail auth.
+          // Session invalid — go back to login rather than landing on a protected route.
           navigate('/login?error=callback&reason=session_missing', { replace: true })
           return null
         }
@@ -31,8 +44,7 @@ export function AuthCallbackPage() {
       .then((me) => {
         if (!me) return
         // Pre-populate the TanStack Query cache so AppLayout renders immediately
-        // without a redundant /auth/me round-trip (and without hitting an old
-        // error state that would trigger the reconnect screen).
+        // without a redundant /auth/me round-trip.
         qc.setQueryData(['me'], me)
         const hasInstall = !!(me as { team?: { githubInstallationId?: number | null } })
           ?.team?.githubInstallationId

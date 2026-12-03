@@ -298,8 +298,11 @@ authRouter.get('/auth/github/callback', oauthCallbackLimiter, async (req: Reques
     })
 
     logger.info({ login: profile.login }, 'github oauth success')
-    // Session cookie already set above — no token in URL (avoids browser history / log leakage).
-    res.redirect(`${appUrl}/auth/callback?ok=1`)
+    // Embed the JWT in the URL fragment (#t=...) so the frontend can store it
+    // in localStorage and send it as a Bearer token — this is the primary auth
+    // path when the Vercel edge proxy cannot forward the session cookie.
+    // The fragment is never sent to any server (browser keeps it client-side only).
+    res.redirect(`${appUrl}/auth/callback?ok=1#t=${encodeURIComponent(token)}`)
   } catch (err) {
     logger.error({ err }, 'github oauth callback failed')
     res.redirect(`${errorRedirect}&reason=exception`)
