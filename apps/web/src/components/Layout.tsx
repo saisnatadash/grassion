@@ -9,7 +9,8 @@ import { api, type NotificationItem } from '../lib/api.js'
 import { cn, planDisplayLabel } from '../lib/utils.js'
 import { WelcomeModal } from './WelcomeModal.js'
 
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
+const API_URL = (import.meta.env.VITE_API_URL as string | undefined)
+  ?? (import.meta.env.PROD ? 'https://api.grassion.com' : '')
 
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime()

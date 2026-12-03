@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
+import { api } from '../lib/api.js'
 
 export function AuthCallbackPage() {
   const navigate = useNavigate()
@@ -27,30 +28,19 @@ export function AuthCallbackPage() {
       window.history.replaceState(null, '', window.location.pathname + window.location.search)
     }
 
-    // Fetch /auth/me (now authenticated via the stored Bearer token) to decide
-    // where to send the user: returning users go to '/', new users to '/onboarding'.
-    fetch('/auth/me', {
-      credentials: 'include',
-      headers: sessionToken ? { authorization: `Bearer ${sessionToken}` } : {},
-    })
-      .then((r) => {
-        if (!r.ok) {
-          // Session invalid — go back to login rather than landing on a protected route.
-          navigate('/login?error=callback&reason=session_missing', { replace: true })
-          return null
-        }
-        return r.json() as Promise<unknown>
-      })
+    // Use api.me() so the request uses the production API URL directly
+    // (bypasses Vercel proxy; Bearer token from localStorage is attached automatically).
+    api.me()
       .then((me) => {
-        if (!me) return
-        // Pre-populate the TanStack Query cache so AppLayout renders immediately
-        // without a redundant /auth/me round-trip.
         qc.setQueryData(['me'], me)
-        const hasInstall = !!(me as { team?: { githubInstallationId?: number | null } })
-          ?.team?.githubInstallationId
+        const hasInstall = !!(me?.team?.githubInstallationId)
         navigate(hasInstall ? '/' : '/onboarding', { replace: true })
       })
-      .catch(() => navigate('/login?error=callback&reason=network', { replace: true }))
+      .catch((err: unknown) => {
+        const status = (err as { status?: number })?.status
+        const reason = status === 401 ? 'session_missing' : 'network'
+        navigate(`/login?error=callback&reason=${reason}`, { replace: true })
+      })
   }, [navigate, qc])
 
   return (
