@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { CheckCircle, GitPullRequest, Users, DollarSign, Zap, ArrowRight } from 'lucide-react'
+import { CheckCircle, GitPullRequest, Users, DollarSign, Zap } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { useInstallPopup } from '../lib/install-popup.js'
 import { Button, Card, CardContent, CardHeader, CardTitle, Spinner } from '../components/ui.js'
@@ -31,53 +31,12 @@ export function OnboardingPage() {
   const [step, setStep] = useState(1)
   const [spend, setSpend] = useState(0)
   const [rate, setRate] = useState(75)
-  const [done, setDone] = useState(false)
+  const [selectedSize, setSelectedSize] = useState<string | null>(null)
 
   if (me.isLoading) return <Spinner />
 
   const installed = !!me.data?.team.githubInstallationId
   const repoCount = repos.data?.length ?? 0
-
-  if (done) {
-    return (
-      <div className="mx-auto max-w-xl space-y-6 py-8">
-        <div className="text-center space-y-3">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-500/10 border border-green-500/30">
-            <CheckCircle className="h-7 w-7 text-green-500" />
-          </div>
-          <h1 className="text-2xl font-semibold text-white">You are all set</h1>
-          <p className="text-sm text-[#888]">
-            Grassion is now backfilling 12 months of your PR history. Your first AI Code Risk report will appear within a few minutes.
-          </p>
-        </div>
-
-        <Card>
-          <CardContent className="py-5 space-y-3">
-            <p className="text-sm font-medium text-white">What happens next</p>
-            {[
-              'Grassion reads your merged PRs and detects which ones used AI tools',
-              'Code areas with no human reviewer are flagged as dark code',
-              'Every PR gets a Merge Receipt with the reviewer and AI percentage',
-              'You get a weekly email if risky PRs slip through without review',
-            ].map((item) => (
-              <div key={item} className="flex items-start gap-2 text-sm text-[#888]">
-                <span className="text-green-500 flex-shrink-0">+</span>
-                {item}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Button
-          className="w-full flex items-center justify-center gap-2"
-          onClick={() => navigate('/')}
-        >
-          Go to Overview
-          <ArrowRight className="h-4 w-4" />
-        </Button>
-      </div>
-    )
-  }
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
@@ -145,9 +104,15 @@ export function OnboardingPage() {
               key={opt.value}
               type="button"
               onClick={async () => {
+                setSelectedSize(opt.value)
                 await update.mutateAsync({ teamSizeRange: opt.value } as never).catch(() => null)
               }}
-              className="rounded-lg border border-[#333] px-3 py-3 text-left text-sm text-white hover:border-[#555] hover:bg-white/5 transition-colors focus:outline-none"
+              className={cn(
+                'rounded-lg border px-3 py-3 text-left text-sm transition-colors focus:outline-none',
+                selectedSize === opt.value
+                  ? 'bg-[#4f8ef7]/20 border-[#4f8ef7]/60 text-[#4f8ef7]'
+                  : 'border-[#333] text-white hover:border-[#555] hover:bg-white/5',
+              )}
             >
               {opt.label} devs
             </button>
@@ -216,12 +181,12 @@ export function OnboardingPage() {
                 avgDevHourlyRateUsd: rate,
               } as never)
                 .catch(() => null)
-                .finally(() => setDone(true))
+                .finally(() => navigate('/'))
             }}
           >
             {update.isPending ? 'Saving…' : 'Finish setup'}
           </Button>
-          <Button variant="ghost" onClick={() => setDone(true)}>
+          <Button variant="ghost" onClick={() => navigate('/')}>
             Skip
           </Button>
         </div>

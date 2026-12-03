@@ -31,6 +31,7 @@ export function ReceiptsHomePage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [resyncing, setResyncing] = useState(false)
+  const [selectedSize, setSelectedSize] = useState<string | null>(null)
   const { open: openInstall, syncing: installSyncing } = useInstallPopup()
   const qc = useQueryClient()
 
@@ -263,16 +264,25 @@ export function ReceiptsHomePage() {
                         { label: '16–50 devs', value: '16-50' },
                         { label: '51–150 devs', value: '51-150' },
                         { label: '151–500 devs', value: '151-500' },
-                      ].map((opt) => (
+                      ].map((opt) => {
+                        const activeSize = selectedSize ?? teamQ.data?.teamSizeRange ?? team?.teamSizeRange
+                        const isActive = activeSize === opt.value
+                        return (
                         <button
                           key={opt.value}
                           disabled={updateTeam.isPending}
-                          onClick={() => updateTeam.mutate({ teamSizeRange: opt.value } as never)}
-                          className="rounded-lg border border-[#333] px-3 py-2 text-sm text-white hover:border-[#555] hover:bg-white/5 transition-colors disabled:opacity-50"
+                          onClick={() => { setSelectedSize(opt.value); updateTeam.mutate({ teamSizeRange: opt.value } as never) }}
+                          className={cn(
+                            'rounded-lg border px-3 py-2 text-sm transition-colors disabled:opacity-50',
+                            isActive
+                              ? 'bg-[#4f8ef7]/20 border-[#4f8ef7]/60 text-[#4f8ef7]'
+                              : 'border-[#333] text-white hover:border-[#555] hover:bg-white/5',
+                          )}
                         >
                           {opt.label}
                         </button>
-                      ))}
+                      )}
+                      )}
                     </div>
                   </div>
                 )}
