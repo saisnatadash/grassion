@@ -136,16 +136,16 @@ export function OnboardingPage() {
         </p>
         <div className="grid grid-cols-2 gap-2 mb-4">
           {[
-            { label: '1 to 10', value: 10 },
-            { label: '11 to 30', value: 30 },
-            { label: '31 to 75', value: 75 },
-            { label: '75+', value: 100 },
+            { label: '1 to 15', value: '1-15' },
+            { label: '16 to 50', value: '16-50' },
+            { label: '51 to 150', value: '51-150' },
+            { label: '151+', value: '151-500' },
           ].map((opt) => (
             <button
               key={opt.value}
               type="button"
               onClick={async () => {
-                await update.mutateAsync({ teamSizeRange: String(opt.value) } as never).catch(() => null)
+                await update.mutateAsync({ teamSizeRange: opt.value } as never).catch(() => null)
               }}
               className="rounded-lg border border-[#333] px-3 py-3 text-left text-sm text-white hover:border-[#555] hover:bg-white/5 transition-colors focus:outline-none"
             >
@@ -210,12 +210,13 @@ export function OnboardingPage() {
         <div className="flex gap-2">
           <Button
             disabled={update.isPending}
-            onClick={async () => {
-              await update.mutateAsync({
+            onClick={() => {
+              void update.mutateAsync({
                 monthlyAiSpendUsd: spend,
                 avgDevHourlyRateUsd: rate,
               } as never)
-              setDone(true)
+                .catch(() => null)
+                .finally(() => setDone(true))
             }}
           >
             {update.isPending ? 'Saving…' : 'Finish setup'}
