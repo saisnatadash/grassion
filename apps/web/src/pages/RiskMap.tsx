@@ -36,6 +36,13 @@ export function RiskMapPage() {
     },
   })
 
+  const recomputeAIMutation = useMutation({
+    mutationFn: (id: string) => api.repos.recomputeAI(id),
+    onSuccess: () => {
+      setTimeout(() => void qc.invalidateQueries({ queryKey: ['prs'] }), 3000)
+    },
+  })
+
   // Refresh report once backfill completes
   const prevStatus = useRef<string | undefined>()
   useEffect(() => {
@@ -108,15 +115,25 @@ export function RiskMapPage() {
             <p className="mt-1.5 text-xs text-red-400">{backfillStatus.data.error ?? 'Backfill failed'}</p>
           )}
         </div>
-        <button
-          onClick={() => syncMutation.mutate(repoId)}
-          disabled={isRunning}
-          className="flex items-center gap-1.5 rounded-lg border border-[#333] px-3 py-1.5 text-sm text-[#888] hover:border-[#555] hover:text-white transition-colors disabled:opacity-40 flex-shrink-0"
-          title="Re-scan PR history to rebuild coverage data"
-        >
-          <RefreshCw className={cn('w-3.5 h-3.5', isRunning && 'animate-spin')} />
-          {isRunning ? 'Scanning…' : 'Re-sync'}
-        </button>
+        <div className="flex gap-2 flex-shrink-0">
+          <button
+            onClick={() => recomputeAIMutation.mutate(repoId)}
+            disabled={isRunning || recomputeAIMutation.isPending}
+            className="flex items-center gap-1.5 rounded-lg border border-[#333] px-3 py-1.5 text-sm text-[#888] hover:border-[#555] hover:text-white transition-colors disabled:opacity-40"
+            title="Re-run AI detection on all stored PRs using the current algorithm"
+          >
+            {recomputeAIMutation.isPending ? 'Recalculating…' : recomputeAIMutation.isSuccess ? 'AI updated ✓' : 'Recalc AI'}
+          </button>
+          <button
+            onClick={() => syncMutation.mutate(repoId)}
+            disabled={isRunning}
+            className="flex items-center gap-1.5 rounded-lg border border-[#333] px-3 py-1.5 text-sm text-[#888] hover:border-[#555] hover:text-white transition-colors disabled:opacity-40"
+            title="Re-scan PR history to rebuild coverage data"
+          >
+            <RefreshCw className={cn('w-3.5 h-3.5', isRunning && 'animate-spin')} />
+            {isRunning ? 'Scanning…' : 'Re-sync'}
+          </button>
+        </div>
       </div>
 
       {/* Headline stats */}

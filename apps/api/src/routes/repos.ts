@@ -15,6 +15,7 @@ import { createTeamFromInstallation } from '../services/teams.js'
 import { connectRepo } from '../services/repos.js'
 import { backfillTeamRepos } from '../services/backfill.js'
 import { backfillCoverageForRepo } from '../jobs/backfillCoverage.js'
+import { recomputeAIForPR } from '../services/prs.js'
 
 const connectRepoSchema = z.object({
   repoUrl: z.string().min(1),
@@ -871,6 +872,48 @@ reposRouter.post(
         }
       })
       .catch((err: unknown) => logger.error({ err, repoId: id }, 'repo sync/backfill failed'))
+  },
+)
+
+/**
+ * POST /api/repos/:id/recompute-ai
+ * Re-runs AI detection for every stored PR in a repo using its stored rawMetadata.
+ * Use when the detection algorithm changes or old PRs were stored before detection ran.
+ */
+reposRouter.post(
+  '/api/repos/:id/recompute-ai',
+  requireAuth,
+  requireRole('owner', 'admin'),
+  async (req: Request, res: Response) => {
+    const sess = req.session!
+    const { id } = req.params as { id: string }
+    const repoRow = await db
+      .select({ id: repos.id })
+      .from(repos)
+      .where(and(eq(repos.id, id), eq(repos.teamId, sess.teamId)))
+      .limit(1)
+    if (!repoRow[0]) { res.status(404).json({ error: 'not_found' }); return }
+
+    const prs = await db
+      .select({ githubPrId: pullRequests.githubPrId })
+      .from(pullRequests)
+      .where(eq(pullRequests.repoId, id))
+
+    res.json({ ok: true, started: true, prCount: prs.length })
+
+    // Re-detect in the background so the HTTP response isn't held open.
+    ;(async () => {
+      let updated = 0
+      for (const pr of prs) {
+        try {
+          await recomputeAIForPR(pr.githubPrId)
+          updated++
+        } catch (err) {
+          logger.warn({ err, githubPrId: pr.githubPrId }, 'recompute-ai: single PR failed, skipping')
+        }
+      }
+      logger.info({ teamId: sess.teamId, repoId: id, updated }, 'recompute-ai: complete')
+    })().catch((err: unknown) => logger.error({ err }, 'recompute-ai background task failed'))
   },
 )
 

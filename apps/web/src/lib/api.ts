@@ -462,6 +462,8 @@ export const api = {
       request<{ ok: true }>(`/api/repos/${id}`, { method: 'DELETE' }),
     sync: (id: string) =>
       request<{ ok: true; prsSynced: number }>(`/api/repos/sync/${id}`, { method: 'POST' }),
+    recomputeAI: (id: string) =>
+      request<{ ok: true; started: true; prCount: number }>(`/api/repos/${id}/recompute-ai`, { method: 'POST' }),
   },
 
   admin: {
