@@ -27,6 +27,19 @@ export function getApp(): App {
 
 export async function getInstallationOctokit(installationId: number): Promise<Octokit> {
   const app = getApp()
-  const octokit = (await app.getInstallationOctokit(installationId)) as unknown as Octokit
-  return octokit
+  const appOctokit = await app.getInstallationOctokit(installationId)
+  // @octokit/app v14+ exposes REST endpoint methods under .rest.* rather than at the
+  // top level (e.g. octokit.rest.pulls.list vs octokit.pulls.list). This proxy bridges
+  // the gap so every call site written against @octokit/rest's shape continues to work.
+  return new Proxy(appOctokit as any, {
+    get(target: any, prop: string | symbol) {
+      const val = target[prop] as unknown
+      if (val !== undefined) return val
+      if (target.rest != null && typeof prop === 'string') {
+        const fromRest = (target.rest as Record<string, unknown>)[prop]
+        if (fromRest !== undefined) return fromRest
+      }
+      return val
+    },
+  }) as unknown as Octokit
 }
