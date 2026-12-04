@@ -35,7 +35,9 @@ export function OnboardingPage() {
 
   if (me.isLoading) return <Spinner />
 
-  const installed = !!me.data?.team.githubInstallationId
+  // Also treat as installed if repos already exist — covers the race where the
+  // webhook fires before /auth/me refreshes githubInstallationId.
+  const installed = !!me.data?.team.githubInstallationId || (repos.data?.length ?? 0) > 0
   const repoCount = repos.data?.length ?? 0
 
   return (
@@ -181,12 +183,15 @@ export function OnboardingPage() {
                 avgDevHourlyRateUsd: rate,
               } as never)
                 .catch(() => null)
-                .finally(() => navigate('/'))
+                .finally(() => {
+                  try { localStorage.setItem('grassion_onboarded', '1') } catch { /* private mode */ }
+                  navigate('/')
+                })
             }}
           >
             {update.isPending ? 'Saving…' : 'Finish setup'}
           </Button>
-          <Button variant="ghost" onClick={() => navigate('/')}>
+          <Button variant="ghost" onClick={() => { try { localStorage.setItem('grassion_onboarded', '1') } catch { /* */ }; navigate('/') }}>
             Skip
           </Button>
         </div>

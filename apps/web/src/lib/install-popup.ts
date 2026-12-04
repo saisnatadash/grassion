@@ -61,7 +61,6 @@ export function useInstallPopup() {
 
           if (result.ok) {
             // Auto-enable all repos and kick off historical PR sync.
-            // First-time users should never need to visit Settings just to toggle repos on.
             try {
               const repos = await api.repos.list()
               for (const repo of repos) {
@@ -75,24 +74,26 @@ export function useInstallPopup() {
             }
           }
 
-          // Navigate to the overview so the user sees their data loading
+          // Work is done — clear syncing state so the UI shows "Connected" immediately.
+          setSyncing(false)
           navigate('/', { replace: false })
         })
         .catch(() => {
+          setSyncing(false)
           void qc.invalidateQueries({ queryKey: ['repos'] })
         })
 
-      // Keep polling for 30 s to pick up any async webhook writes too
+      // Keep polling for 30 s in the background to pick up async webhook writes.
+      // syncing UI state is already cleared above; this is just for query freshness.
       let attempts = 0
       pollTimer.current = setInterval(() => {
         attempts++
         void qc.invalidateQueries({ queryKey: ['repos'] })
         void qc.invalidateQueries({ queryKey: ['team'] })
         void qc.invalidateQueries({ queryKey: ['metrics'] })
-        if (attempts >= 15) {   // 15 × 2 s = 30 s
+        if (attempts >= 15) {
           clearInterval(pollTimer.current!)
           pollTimer.current = null
-          setSyncing(false)
         }
       }, 2000)
     }, 800)

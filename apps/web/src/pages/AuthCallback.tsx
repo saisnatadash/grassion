@@ -34,7 +34,13 @@ export function AuthCallbackPage() {
       .then((me) => {
         qc.setQueryData(['me'], me)
         const hasInstall = !!(me?.team?.githubInstallationId)
-        navigate(hasInstall ? '/' : '/onboarding', { replace: true })
+        // If the user already completed onboarding (localStorage flag set when
+        // they clicked Finish Setup), always send them to the overview even if
+        // the GitHub App is not yet installed — avoids the double-onboarding loop.
+        const alreadyOnboarded = (() => {
+          try { return localStorage.getItem('grassion_onboarded') === '1' } catch { return false }
+        })()
+        navigate(hasInstall || alreadyOnboarded ? '/' : '/onboarding', { replace: true })
       })
       .catch((err: unknown) => {
         const status = (err as { status?: number })?.status

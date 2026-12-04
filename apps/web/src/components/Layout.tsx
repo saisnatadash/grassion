@@ -258,7 +258,7 @@ export function AppLayout() {
   const team = me.data.team
 
   async function signOut() {
-    await api.logout()
+    try { await api.logout() } catch { /* session already gone is fine */ }
     qc.clear()
     localStorage.removeItem('grassion_token')
     localStorage.removeItem('grassion_onboarded')

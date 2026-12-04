@@ -412,8 +412,14 @@ export interface AuditExportResponse {
 export const api = {
   me: () => request<MeResponse>('/auth/me'),
   logout: async () => {
+    // Capture the token BEFORE removing it so we can still revoke the
+    // server-side session. getStoredToken() would return null otherwise.
+    const token = getStoredToken()
     localStorage.removeItem('grassion_token')
-    return request<{ ok: true }>('/auth/logout', { method: 'POST' })
+    return request<{ ok: true }>('/auth/logout', {
+      method: 'POST',
+      ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+    })
   },
 
   team: {
