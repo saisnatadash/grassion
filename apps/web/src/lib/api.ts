@@ -577,6 +577,8 @@ export const api = {
       request<{ status: string; statusDetail?: string | null; progressPct?: number; prsFetched?: number; error?: string | null }>(`/api/hc/${repoId}/backfill-status`),
     report: (repoId: string) =>
       request<import('../pages/DarkCodeReport.js').DarkCodeReportData>(`/api/hc/${repoId}/report`),
+    triggerChecks: (repoId: string) =>
+      request<{ ok: true; started?: boolean; triggered?: number; prCount?: number }>(`/api/hc/${repoId}/trigger-checks`, { method: 'POST' }),
   },
 
   mcpTokens: {

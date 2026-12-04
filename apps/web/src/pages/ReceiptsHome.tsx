@@ -80,6 +80,13 @@ export function ReceiptsHomePage() {
     },
   })
 
+  const triggerChecks = useMutation({
+    mutationFn: (id: string) => api.hc.triggerChecks(id),
+    onSuccess: () => {
+      setTimeout(() => void qc.invalidateQueries({ queryKey: ['receipts'] }), 5000)
+    },
+  })
+
   const team = me.data?.team
   const activeRepos = (repos.data ?? []).filter((r) => r.isActive)
   // If repos are connected the app is installed — repos existing proves it even if the
@@ -231,7 +238,7 @@ export function ReceiptsHomePage() {
                 <div className={cn('text-sm font-medium', checkRunOn ? 'text-[#555] line-through' : 'text-white')}>
                   Turn on Merge Receipts check runs
                 </div>
-                {!checkRunOn && (
+                {!checkRunOn ? (
                   <div className="mt-2">
                     <p className="text-xs text-[#555] mb-2">Posts a status check on every PR so reviewers can attest they understood the AI-written code.</p>
                     <Button
@@ -242,7 +249,19 @@ export function ReceiptsHomePage() {
                       {updateTeam.isPending ? 'Enabling…' : 'Enable check runs'}
                     </Button>
                   </div>
-                )}
+                ) : repoId ? (
+                  <div className="mt-2">
+                    <p className="text-xs text-[#555] mb-1">Post check runs on PRs that were already open when you enabled this.</p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={triggerChecks.isPending}
+                      onClick={() => triggerChecks.mutate(repoId)}
+                    >
+                      {triggerChecks.isPending ? 'Posting…' : triggerChecks.isSuccess ? 'Posted ✓' : 'Post on open PRs'}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             </div>
 

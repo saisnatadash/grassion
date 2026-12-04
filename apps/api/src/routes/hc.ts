@@ -26,6 +26,8 @@ import { requireAuth, requireRole, isProOrAbove, isBusinessOrAbove } from '../au
 import { logger } from '../logger.js'
 import { decayFactor, MIN_EVIDENCE } from '../jobs/backfillCoverage.helpers.js'
 import { verifyAttestationChain, getAttestationsForPr } from '../services/attestation.js'
+import { runHcCheckForPr } from '../services/hc-check.js'
+import { getInstallationOctokit } from '../github.js'
 
 export const hcRouter = Router()
 
@@ -1377,4 +1379,77 @@ hcRouter.get('/api/hc/:repoId/audit-export', requireAuth, async (req: Request, r
     entries,
     sample: entries,
   })
+})
+
+// POST /api/hc/:repoId/trigger-checks
+// Retroactively posts Grassion HC check runs on all currently-open PRs for a repo.
+// Use when hcCheckRunEnabled is turned on after some PRs were already opened.
+hcRouter.post('/api/hc/:repoId/trigger-checks', requireAuth, requireRole('owner', 'admin'), async (req: Request, res: Response) => {
+  const sess = req.session!
+  const { repoId } = req.params as { repoId: string }
+
+  const [repoRow] = await db
+    .select({ id: repos.id, owner: repos.owner, name: repos.name })
+    .from(repos)
+    .where(and(eq(repos.id, repoId), eq(repos.teamId, sess.teamId)))
+    .limit(1)
+  if (!repoRow) { res.status(404).json({ error: 'not_found' }); return }
+
+  const [teamRow] = await db
+    .select({
+      plan: teams.plan,
+      githubInstallationId: teams.githubInstallationId,
+      hcCheckRunEnabled: teams.hcCheckRunEnabled,
+      hcBlockOnCritical: teams.hcBlockOnCritical,
+      hcMaxReviewRequests: teams.hcMaxReviewRequests,
+    })
+    .from(teams)
+    .where(eq(teams.id, sess.teamId))
+    .limit(1)
+  if (!teamRow) { res.status(404).json({ error: 'team_not_found' }); return }
+  if (!isProOrAbove(teamRow.plan)) { res.status(403).json({ error: 'pro_required' }); return }
+  if (!teamRow.githubInstallationId) { res.status(422).json({ error: 'no_installation' }); return }
+
+  const openPrs = await db
+    .select({ githubPrNumber: pullRequests.githubPrNumber, authorLogin: pullRequests.authorLogin })
+    .from(pullRequests)
+    .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.state, 'open')))
+
+  if (openPrs.length === 0) { res.json({ ok: true, triggered: 0 }); return }
+
+  res.json({ ok: true, started: true, prCount: openPrs.length })
+
+  // Run in background — fetching head SHA requires a GitHub API call per PR.
+  ;(async () => {
+    const octokit = await getInstallationOctokit(teamRow.githubInstallationId!)
+    let triggered = 0
+    for (const pr of openPrs) {
+      try {
+        const { data } = await (octokit as any).rest.pulls.get({
+          owner: repoRow.owner,
+          repo: repoRow.name,
+          pull_number: pr.githubPrNumber,
+        }) as { data: { head: { sha: string }; user: { login: string } | null } }
+        const headSha = data.head.sha
+        await runHcCheckForPr({
+          octokit: octokit as any,
+          owner: repoRow.owner,
+          repoName: repoRow.name,
+          headSha,
+          prNumber: pr.githubPrNumber,
+          authorLogin: pr.authorLogin ?? data.user?.login ?? 'unknown',
+          orgId: sess.teamId,
+          repoId,
+          maxReviewRequests: teamRow.hcMaxReviewRequests ?? 2,
+          blockOnCritical: teamRow.hcBlockOnCritical ?? false,
+          repoUrl: `https://github.com/${repoRow.owner}/${repoRow.name}`,
+        })
+        triggered++
+        await new Promise((r) => setTimeout(r, 300)) // stay under rate limit
+      } catch (err) {
+        logger.warn({ err, prNumber: pr.githubPrNumber }, 'trigger-checks: single PR failed, skipping')
+      }
+    }
+    logger.info({ teamId: sess.teamId, repoId, triggered }, 'trigger-checks: complete')
+  })().catch((err: unknown) => logger.error({ err }, 'trigger-checks background task failed'))
 })
