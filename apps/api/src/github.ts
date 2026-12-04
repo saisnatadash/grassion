@@ -28,18 +28,11 @@ export function getApp(): App {
 export async function getInstallationOctokit(installationId: number): Promise<Octokit> {
   const app = getApp()
   const appOctokit = await app.getInstallationOctokit(installationId)
-  // @octokit/app v14+ exposes REST endpoint methods under .rest.* rather than at the
-  // top level (e.g. octokit.rest.pulls.list vs octokit.pulls.list). This proxy bridges
-  // the gap so every call site written against @octokit/rest's shape continues to work.
-  return new Proxy(appOctokit as any, {
-    get(target: any, prop: string | symbol) {
-      const val = target[prop] as unknown
-      if (val !== undefined) return val
-      if (target.rest != null && typeof prop === 'string') {
-        const fromRest = (target.rest as Record<string, unknown>)[prop]
-        if (fromRest !== undefined) return fromRest
-      }
-      return val
-    },
-  }) as unknown as Octokit
+  // @octokit/app v15 no longer bundles restEndpointMethods, so .pulls/.checks etc.
+  // are undefined. Extract a short-lived installation token via the internal auth
+  // function and hand it to @octokit/rest, which has the full REST surface.
+  const { token } = (await (appOctokit as any).auth({ type: 'installation' })) as {
+    token: string
+  }
+  return new Octokit({ auth: token })
 }
