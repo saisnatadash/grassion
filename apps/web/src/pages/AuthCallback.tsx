@@ -1,11 +1,8 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api.js'
 
 export function AuthCallbackPage() {
   const navigate = useNavigate()
-  const qc = useQueryClient()
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -28,26 +25,16 @@ export function AuthCallbackPage() {
       window.history.replaceState(null, '', window.location.pathname + window.location.search)
     }
 
-    // Use api.me() so the request uses the production API URL directly
-    // (bypasses Vercel proxy; Bearer token from localStorage is attached automatically).
-    api.me()
-      .then((me) => {
-        qc.setQueryData(['me'], me)
-        const hasInstall = !!(me?.team?.githubInstallationId)
-        // If the user already completed onboarding (localStorage flag set when
-        // they clicked Finish Setup), always send them to the overview even if
-        // the GitHub App is not yet installed — avoids the double-onboarding loop.
-        const alreadyOnboarded = (() => {
-          try { return localStorage.getItem('grassion_onboarded') === '1' } catch { return false }
-        })()
-        navigate(hasInstall || alreadyOnboarded ? '/' : '/onboarding', { replace: true })
-      })
-      .catch((err: unknown) => {
-        const status = (err as { status?: number })?.status
-        const reason = status === 401 ? 'session_missing' : 'network'
-        navigate(`/login?error=callback&reason=${reason}`, { replace: true })
-      })
-  }, [navigate, qc])
+    // Don't call api.me() here — it races with API startup and any transient
+    // error sends the user to an error screen they can't escape from.
+    // Instead, navigate directly and let AppLayout's existing `me` query
+    // validate the session. If the session is invalid, AppLayout redirects to
+    // /login automatically.
+    const alreadyOnboarded = (() => {
+      try { return localStorage.getItem('grassion_onboarded') === '1' } catch { return false }
+    })()
+    navigate(alreadyOnboarded || !!sessionToken ? '/' : '/onboarding', { replace: true })
+  }, [navigate])
 
   return (
     <div

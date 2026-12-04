@@ -233,10 +233,11 @@ export function AppLayout() {
 
   const meErrorStatus = (me.error as { status?: number } | null)?.status
 
-  // Any real HTTP error response from /auth/me (4xx, 5xx) means re-auth is needed.
-  // These errors don't resolve by retrying — the user must sign in again.
-  // Only gateway/network errors (no status code) are worth auto-retrying.
-  if (me.isError && meErrorStatus !== undefined) {
+  // 401 = session invalid or expired — clear the token and ask the user to re-auth.
+  // Any other HTTP error (5xx, 429, etc.) is a server problem, not an auth problem.
+  // Don't clear the token for server errors; fall through to the ServerDownScreen so
+  // the user can retry without losing their session and entering a sign-in loop.
+  if (me.isError && meErrorStatus === 401) {
     localStorage.removeItem('grassion_token')
     return <Navigate to="/login" replace />
   }
@@ -246,10 +247,9 @@ export function AppLayout() {
     return <Navigate to="/login" replace />
   }
 
-  // Gateway/network error (502, CORS, connection refused) — server is temporarily
-  // unreachable. Keep the token and auto-retry until the machine comes back up.
-  // But if we have cached data from a previous successful fetch, use it rather
-  // than showing the reconnect screen (background re-fetch failures are transient).
+  // Server error (5xx), rate-limit (429), CORS, or connection refused — the session
+  // is still valid, the server is just temporarily unhappy. Keep the token and show
+  // a reconnect screen so the user can retry without going through OAuth again.
   if (me.isError && !me.data) {
     return <ServerDownScreen refetch={() => void me.refetch()} />
   }
