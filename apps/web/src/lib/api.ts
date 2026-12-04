@@ -11,11 +11,11 @@ import type {
   ContactInput,
 } from '@grassion/shared'
 
-// In production, skip the Vercel edge proxy and talk to api.grassion.com directly.
-// Bearer tokens in Authorization header handle auth without relying on the proxy
-// to forward cookies or headers. CORS on api.grassion.com allows app.grassion.com.
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined)
-  ?? (import.meta.env.PROD ? 'https://api.grassion.com' : '')
+// All fetch requests use relative URLs so they go through the Vercel proxy at
+// app.grassion.com (same-origin to the browser). Vercel forwards them to
+// api.grassion.com server-side — no CORS preflight required.
+// loginUrl() / installUrl() still reference api.grassion.com for browser navigation.
+const API_URL = ''
 
 function getStoredToken(): string | null {
   try { return localStorage.getItem('grassion_token') } catch { return null }
