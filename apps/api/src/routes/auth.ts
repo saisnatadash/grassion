@@ -339,31 +339,67 @@ authRouter.get('/auth/me', requireAuth, async (req: Request, res: Response) => {
       .from(users)
       .where(eq(users.id, sess.userId))
       .limit(1)
-    const teamRow = await db
-      .select({
-        id: teams.id,
-        name: teams.name,
-        slug: teams.slug,
-        plan: teams.plan,
-        trialEndsAt: teams.trialEndsAt,
-        githubInstallationId: teams.githubInstallationId,
-        monthlyAiSpendUsd: teams.monthlyAiSpendUsd,
-        avgDevHourlyRateUsd: teams.avgDevHourlyRateUsd,
-        timezone: teams.timezone,
-        emailDigestEnabled: teams.emailDigestEnabled,
-        emailDigestDay: teams.emailDigestDay,
-        emailDigestHour: teams.emailDigestHour,
-        slackWebhookUrl: teams.slackWebhookUrl,
-        perSeatCostUsd: teams.perSeatCostUsd,
-        toolSeatCosts: teams.toolSeatCosts,
-        benchmarkingOptIn: teams.benchmarkingOptIn,
-        teamSizeRange: teams.teamSizeRange,
-        industry: teams.industry,
-        demoMode: teams.demoMode,
-      })
-      .from(teams)
-      .where(eq(teams.id, sess.teamId))
-      .limit(1)
+    // Try the full query first; if optional columns are missing (migrations not
+    // yet applied), fall back to the base schema columns and use safe defaults.
+    const teamRow = await (async () => {
+      try {
+        return await db
+          .select({
+            id: teams.id,
+            name: teams.name,
+            slug: teams.slug,
+            plan: teams.plan,
+            trialEndsAt: teams.trialEndsAt,
+            githubInstallationId: teams.githubInstallationId,
+            monthlyAiSpendUsd: teams.monthlyAiSpendUsd,
+            avgDevHourlyRateUsd: teams.avgDevHourlyRateUsd,
+            timezone: teams.timezone,
+            emailDigestEnabled: teams.emailDigestEnabled,
+            emailDigestDay: teams.emailDigestDay,
+            emailDigestHour: teams.emailDigestHour,
+            slackWebhookUrl: teams.slackWebhookUrl,
+            perSeatCostUsd: teams.perSeatCostUsd,
+            toolSeatCosts: teams.toolSeatCosts,
+            benchmarkingOptIn: teams.benchmarkingOptIn,
+            teamSizeRange: teams.teamSizeRange,
+            industry: teams.industry,
+            demoMode: teams.demoMode,
+          })
+          .from(teams)
+          .where(eq(teams.id, sess.teamId))
+          .limit(1)
+      } catch {
+        // Some columns don't exist yet — query only the base schema columns.
+        const rows = await db
+          .select({
+            id: teams.id,
+            name: teams.name,
+            slug: teams.slug,
+            plan: teams.plan,
+            trialEndsAt: teams.trialEndsAt,
+            githubInstallationId: teams.githubInstallationId,
+            monthlyAiSpendUsd: teams.monthlyAiSpendUsd,
+            avgDevHourlyRateUsd: teams.avgDevHourlyRateUsd,
+            timezone: teams.timezone,
+            emailDigestEnabled: teams.emailDigestEnabled,
+            emailDigestDay: teams.emailDigestDay,
+            emailDigestHour: teams.emailDigestHour,
+          })
+          .from(teams)
+          .where(eq(teams.id, sess.teamId))
+          .limit(1)
+        return rows.map((r) => ({
+          ...r,
+          slackWebhookUrl: null as string | null,
+          perSeatCostUsd: null as number | null,
+          toolSeatCosts: null as unknown,
+          benchmarkingOptIn: null as boolean | null,
+          teamSizeRange: null as string | null,
+          industry: null as string | null,
+          demoMode: null as boolean | null,
+        }))
+      }
+    })()
     const u = userRow[0]
     const t = teamRow[0]
     if (!u || !t) {
