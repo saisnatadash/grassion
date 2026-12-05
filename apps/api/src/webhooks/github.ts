@@ -203,7 +203,7 @@ function getWebhooks(): Webhooks {
     _webhooks.on('check_run.requested_action', async ({ payload }) => {
       const identifier = payload.requested_action?.identifier
       if (!identifier || !['understand', 'partly', 'ai_wrote_it'].includes(identifier)) return
-      if (payload.check_run.name !== 'Grassion Human Coverage') return
+      if (payload.check_run.name !== 'Grassion Merge Receipt') return
 
       const installationId = payload.installation?.id
       if (!installationId) return

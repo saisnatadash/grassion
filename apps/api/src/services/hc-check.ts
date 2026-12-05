@@ -28,6 +28,15 @@ import { appendAttestation } from './attestation.js'
 // Re-export for webhook handler which imported it from here.
 export { isProOrAbove as isProPlan }
 
+export const CHECK_NAME = 'Grassion Merge Receipt'
+
+// GitHub hard limits: label ≤20 chars, description ≤40 chars, identifier ≤20 chars.
+const ATTEST_ACTIONS = [
+  { label: 'Reviewed fully', identifier: 'understand', description: 'I fully reviewed all changes' },
+  { label: 'Reviewed partly', identifier: 'partly', description: 'Reviewed most; some gaps remain' },
+  { label: 'Relying on tests', identifier: 'ai_wrote_it', description: 'Relying on tests, not review' },
+]
+
 type OctokitInstance = Awaited<ReturnType<typeof getInstallationOctokit>>
 
 // ── Coverage lookup ────────────────────────────────────────────────────────────
@@ -135,7 +144,7 @@ export async function runHcCheckForPr(input: HcCheckInput): Promise<void> {
     const { data } = await octokit.checks.create({
       owner,
       repo: repoName,
-      name: 'Grassion Human Coverage',
+      name: 'Grassion Merge Receipt',
       head_sha: headSha,
       status: 'in_progress' as const,
       started_at: new Date().toISOString(),
@@ -155,118 +164,118 @@ export async function runHcCheckForPr(input: HcCheckInput): Promise<void> {
       set: { checkRunId: String(checkRunId), headSha, conclusion: null },
     })
 
-  // Get PR files — PRIVACY: filename only, patch never accessed. Paginate up to 300 files.
-  let filenames: string[]
+  // Safety net: always complete the check even if the detail work fails.
   try {
-    const collected: string[] = []
-    for (let filePage = 1; filePage <= 3; filePage++) {
-      const { data: files } = await octokit.pulls.listFiles({
-        owner,
-        repo: repoName,
-        pull_number: prNumber,
-        per_page: 100,
-        page: filePage,
-      })
-      for (const f of files) collected.push(f.filename) // filename only — patch field intentionally ignored
-      if (files.length < 100) break
-    }
-    filenames = collected
-  } catch (err) {
-    logger.error({ err, prNumber }, 'hc-check: failed to list PR files')
-    await finishCheckRun(octokit, owner, repoName, checkRunId, 'neutral', '⚠️ Could not fetch PR files.', [])
-    return
-  }
-
-  const areaPaths = [...new Set(filenames.map((f) => extractAreaPath(f)))]
-  const coverage = await getAreaInfoForPaths(orgId, repoId, areaPaths)
-
-  // ── Build summary ─────────────────────────────────────────────────────────
-
-  let darkCount = 0
-  let criticalDarkCount = 0
-  const tableRows: string[] = []
-  const reviewerCandidates = new Map<string, number>()
-
-  tableRows.push('| Area | Covered by | Status |')
-  tableRows.push('|---|---|---|')
-
-  for (const [path, info] of coverage) {
-    const isDark = info.activePeople.length === 0
-    if (isDark) { darkCount++; if (info.isCritical) criticalDarkCount++ }
-
-    let badge: string
-    if (isDark) badge = info.isCritical ? '🔴 Dark · critical' : '⚫ Dark'
-    else if (info.hasPastFailure) badge = '⚠️ Covered · fragile'
-    else badge = '✅ Covered'
-
-    const peopleStr = info.activePeople.length > 0
-      ? info.activePeople.map((p) => `@${p.login}`).join(', ')
-      : '_none_'
-
-    let failureNote = ''
-    if (info.failurePrLinks.length > 0) {
-      const links = info.failurePrLinks.slice(0, 2).map(
-        (f) => `[#${f.prNumber}](${repoUrl}/pull/${f.prNumber})`,
-      )
-      failureNote = ` · past failures: ${links.join(', ')}`
+    // Get PR files — PRIVACY: filename only, patch never accessed. Paginate up to 300 files.
+    let filenames: string[]
+    try {
+      const collected: string[] = []
+      for (let filePage = 1; filePage <= 3; filePage++) {
+        const { data: files } = await octokit.pulls.listFiles({
+          owner,
+          repo: repoName,
+          pull_number: prNumber,
+          per_page: 100,
+          page: filePage,
+        })
+        for (const f of files) collected.push(f.filename) // filename only — patch field intentionally ignored
+        if (files.length < 100) break
+      }
+      filenames = collected
+    } catch (err) {
+      logger.error({ err, prNumber }, 'hc-check: failed to list PR files')
+      await finishCheckRun(octokit, owner, repoName, checkRunId, 'action_required', 'Grassion Merge Receipt', '⚠️ Could not fetch PR files. Please attest manually.', ATTEST_ACTIONS)
+      return
     }
 
-    tableRows.push(`| \`${path}\` | ${peopleStr} | ${badge}${failureNote} |`)
+    const areaPaths = [...new Set(filenames.map((f) => extractAreaPath(f)))]
+    const coverage = await getAreaInfoForPaths(orgId, repoId, areaPaths)
 
-    for (const p of info.activePeople) {
-      if (p.login.toLowerCase() !== authorLogin.toLowerCase()) {
-        reviewerCandidates.set(p.login, (reviewerCandidates.get(p.login) ?? 0) + p.weight)
+    // ── Build summary ───────────────────────────────────────────────────────
+
+    let darkCount = 0
+    let criticalDarkCount = 0
+    const tableRows: string[] = []
+    const reviewerCandidates = new Map<string, number>()
+
+    tableRows.push('| Area | Covered by | Status |')
+    tableRows.push('|---|---|---|')
+
+    for (const [path, info] of coverage) {
+      const isDark = info.activePeople.length === 0
+      if (isDark) { darkCount++; if (info.isCritical) criticalDarkCount++ }
+
+      let badge: string
+      if (isDark) badge = info.isCritical ? '🔴 Dark · critical' : '⚫ Dark'
+      else if (info.hasPastFailure) badge = '⚠️ Covered · fragile'
+      else badge = '✅ Covered'
+
+      const peopleStr = info.activePeople.length > 0
+        ? info.activePeople.map((p) => `@${p.login}`).join(', ')
+        : '_none_'
+
+      let failureNote = ''
+      if (info.failurePrLinks.length > 0) {
+        const links = info.failurePrLinks.slice(0, 2).map(
+          (f) => `[#${f.prNumber}](${repoUrl}/pull/${f.prNumber})`,
+        )
+        failureNote = ` · past failures: ${links.join(', ')}`
+      }
+
+      tableRows.push(`| \`${path}\` | ${peopleStr} | ${badge}${failureNote} |`)
+
+      for (const p of info.activePeople) {
+        if (p.login.toLowerCase() !== authorLogin.toLowerCase()) {
+          reviewerCandidates.set(p.login, (reviewerCandidates.get(p.login) ?? 0) + p.weight)
+        }
       }
     }
+
+    const headline =
+      darkCount === 0
+        ? `✅ All ${areaPaths.length} touched areas have human coverage`
+        : `⚠️ ${darkCount}/${areaPaths.length} areas lack human coverage${criticalDarkCount > 0 ? ` (${criticalDarkCount} critical)` : ''}`
+
+    const body = [
+      headline,
+      '',
+      '### Coverage breakdown',
+      ...tableRows,
+      '',
+      darkCount > 0
+        ? '_These areas have no active human coverage. Consider pairing or reviewing before merging._'
+        : '_All touched areas are covered. Attest below to record your review._',
+      '',
+      '_Click an attestation button below to confirm your review._',
+    ].join('\n')
+
+    // ── Request reviewers ───────────────────────────────────────────────────
+
+    const reviewers = [...reviewerCandidates.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, maxReviewRequests)
+      .map(([login]) => login)
+
+    if (reviewers.length > 0) {
+      await octokit.pulls.requestReviewers({ owner, repo: repoName, pull_number: prNumber, reviewers })
+        .catch((err) => logger.warn({ err, prNumber, reviewers }, 'hc-check: requestReviewers failed (non-fatal)'))
+    }
+
+    // ── Finish check run ────────────────────────────────────────────────────
+    // Always action_required so attestation buttons appear. Becomes success after someone attests.
+    const conclusion = (blockOnCritical && criticalDarkCount > 0) ? 'action_required' : 'action_required'
+
+    await finishCheckRun(octokit, owner, repoName, checkRunId, conclusion, headline, body, ATTEST_ACTIONS)
+
+    await db
+      .update(hcCheckRuns)
+      .set({ conclusion })
+      .where(and(eq(hcCheckRuns.orgId, orgId), eq(hcCheckRuns.repoId, repoId), eq(hcCheckRuns.prNumber, prNumber)))
+  } catch (err) {
+    logger.error({ err, prNumber }, 'hc-check: unexpected error building check; completing with fallback')
+    await finishCheckRun(octokit, owner, repoName, checkRunId, 'action_required', 'Grassion Merge Receipt', '⚠️ Could not compute coverage. Please attest manually.', ATTEST_ACTIONS)
+      .catch((e) => logger.error({ e, checkRunId }, 'hc-check: fallback finishCheckRun also failed'))
   }
-
-  const headline =
-    darkCount === 0
-      ? `✅ All ${areaPaths.length} touched areas are covered by a human.`
-      : `⚠️ ${darkCount}/${areaPaths.length} touched areas have no human coverage${criticalDarkCount > 0 ? ` · ${criticalDarkCount} critical` : ''}.`
-
-  const conclusion: 'success' | 'action_required' | 'neutral' =
-    blockOnCritical && criticalDarkCount > 0
-      ? 'action_required'
-      : darkCount > 0 ? 'neutral' : 'success'
-
-  const body = [
-    headline,
-    '',
-    '### Coverage breakdown',
-    ...tableRows,
-    '',
-    darkCount > 0
-      ? '_These areas have no active human coverage. Consider pairing or review before merging._'
-      : '_Advisory only — this check does not block merges unless blocking mode is enabled for critical areas._',
-  ].join('\n')
-
-  const actions = [
-    { label: 'I understand this', identifier: 'understand', description: 'Fully reviewed the AI-generated changes' },
-    { label: 'Partly', identifier: 'partly', description: 'Understand most of it; some gaps remain' },
-    { label: "AI wrote it, don't get it", identifier: 'ai_wrote_it', description: "Haven't fully reviewed the AI changes yet" },
-  ]
-
-  // ── Request reviewers ─────────────────────────────────────────────────────
-
-  const reviewers = [...reviewerCandidates.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, maxReviewRequests)
-    .map(([login]) => login)
-
-  if (reviewers.length > 0) {
-    await octokit.pulls.requestReviewers({ owner, repo: repoName, pull_number: prNumber, reviewers })
-      .catch((err) => logger.warn({ err, prNumber, reviewers }, 'hc-check: requestReviewers failed (non-fatal)'))
-  }
-
-  // ── Finish check run ──────────────────────────────────────────────────────
-
-  await finishCheckRun(octokit, owner, repoName, checkRunId, conclusion, body, actions)
-
-  await db
-    .update(hcCheckRuns)
-    .set({ conclusion })
-    .where(and(eq(hcCheckRuns.orgId, orgId), eq(hcCheckRuns.repoId, repoId), eq(hcCheckRuns.prNumber, prNumber)))
 }
 
 async function finishCheckRun(
@@ -275,6 +284,7 @@ async function finishCheckRun(
   repoName: string,
   checkRunId: number,
   conclusion: string,
+  title: string,
   summary: string,
   actions: Array<{ label: string; identifier: string; description: string }>,
 ): Promise<void> {
@@ -285,7 +295,7 @@ async function finishCheckRun(
     status: 'completed' as const,
     conclusion: conclusion as 'success' | 'neutral' | 'action_required',
     completed_at: new Date().toISOString(),
-    output: { title: summary.split('\n')[0] ?? 'Human Coverage', summary },
+    output: { title: title.slice(0, 255), summary },
     ...(actions.length > 0 ? { actions } : {}),
   }).catch((err) => logger.error({ err, checkRunId }, 'hc-check: finishCheckRun failed'))
 }
@@ -304,12 +314,27 @@ export async function handleUnderstandingAction(params: {
 
   // Authors may not attest their own PR — it defeats the review signal.
   const prAuthorRow = await db
-    .select({ authorLogin: pullRequests.authorLogin })
+    .select({ authorLogin: pullRequests.authorLogin, repoOwner: repos.owner, repoName: repos.name })
     .from(pullRequests)
+    .innerJoin(repos, eq(repos.id, pullRequests.repoId))
     .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.teamId, orgId), eq(pullRequests.githubPrNumber, prNumber)))
     .limit(1)
+
   if (prAuthorRow[0]?.authorLogin?.toLowerCase() === senderLogin.toLowerCase()) {
     logger.info({ prNumber, senderLogin }, 'hc-check: author tried to attest own PR; blocked')
+    // Update check to inform author they cannot self-attest
+    const checkRow = await db.select().from(hcCheckRuns)
+      .where(and(eq(hcCheckRuns.orgId, orgId), eq(hcCheckRuns.repoId, repoId), eq(hcCheckRuns.prNumber, prNumber)))
+      .limit(1)
+    if (checkRow[0]) {
+      const octokit = await getInstallationOctokit(installationId)
+      const owner = prAuthorRow[0].repoOwner
+      const repoName = prAuthorRow[0].repoName
+      await finishCheckRun(octokit, owner, repoName, Number(checkRow[0].checkRunId), 'action_required',
+        'Grassion Merge Receipt', '⚠️ Authors cannot attest their own PR. A reviewer must click one of the buttons below.',
+        ATTEST_ACTIONS)
+        .catch((err) => logger.warn({ err }, 'hc-check: self-attest refusal update failed'))
+    }
     return
   }
 
@@ -331,6 +356,33 @@ export async function handleUnderstandingAction(params: {
   // Multiple clicks from the same person are allowed and all stored (full history).
   await appendAttestation({ orgId, repoId, prNumber, personId, answer })
     .catch((err) => logger.error({ err, prNumber, senderLogin }, 'appendAttestation failed'))
+
+  // Update check run to success now that someone has attested.
+  const checkRow = await db.select().from(hcCheckRuns)
+    .where(and(eq(hcCheckRuns.orgId, orgId), eq(hcCheckRuns.repoId, repoId), eq(hcCheckRuns.prNumber, prNumber)))
+    .limit(1)
+  if (checkRow[0] && prAuthorRow[0]) {
+    try {
+      const octokit = await getInstallationOctokit(installationId)
+      const attestLabel = answer === 'understand' ? 'Reviewed fully'
+        : answer === 'partly' ? 'Reviewed partly'
+        : 'Relying on tests'
+      await finishCheckRun(
+        octokit,
+        prAuthorRow[0].repoOwner,
+        prAuthorRow[0].repoName,
+        Number(checkRow[0].checkRunId),
+        'success',
+        `Grassion Merge Receipt — attested by @${senderLogin}`,
+        `✅ **@${senderLogin}** attested: **${attestLabel}**\n\nThis PR has been reviewed and recorded in the merge receipt chain.`,
+        [],
+      )
+      await db.update(hcCheckRuns).set({ conclusion: 'success' })
+        .where(and(eq(hcCheckRuns.orgId, orgId), eq(hcCheckRuns.repoId, repoId), eq(hcCheckRuns.prNumber, prNumber)))
+    } catch (err) {
+      logger.warn({ err, prNumber }, 'hc-check: attestation check update failed (non-fatal)')
+    }
+  }
 
   if (answer !== 'ai_wrote_it') return
 
