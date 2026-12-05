@@ -262,10 +262,20 @@ export async function runHcCheckForPr(input: HcCheckInput): Promise<void> {
     }
 
     // ── Finish check run ────────────────────────────────────────────────────
-    // Always action_required so attestation buttons appear. Becomes success after someone attests.
-    const conclusion = (blockOnCritical && criticalDarkCount > 0) ? 'action_required' : 'action_required'
+    // Look up AI detection: action_required (with attestation buttons) for AI PRs,
+    // neutral (informational only, no blocking) for definitively human PRs.
+    const [prDetection] = await db
+      .select({ aiSource: pullRequests.aiSource })
+      .from(pullRequests)
+      .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.githubPrNumber, prNumber)))
+      .limit(1)
+    const isAiPr = prDetection ? !!prDetection.aiSource : true // default to action_required when unknown
+    const conclusion = isAiPr
+      ? 'action_required'
+      : (blockOnCritical && criticalDarkCount > 0 ? 'action_required' : 'neutral')
+    const actions = isAiPr ? ATTEST_ACTIONS : []
 
-    await finishCheckRun(octokit, owner, repoName, checkRunId, conclusion, headline, body, ATTEST_ACTIONS)
+    await finishCheckRun(octokit, owner, repoName, checkRunId, conclusion, headline, body, actions)
 
     await db
       .update(hcCheckRuns)

@@ -106,7 +106,7 @@ export function ReceiptsHomePage() {
   // Exceptions: PRs merged without review
   const exceptionsQ = useQuery({
     queryKey: ['receipts', repoId, 'exceptions'],
-    queryFn: () => api.hc.receipts(repoId, { noReview: true, limit: 5 }),
+    queryFn: () => api.hc.receipts(repoId, { noReview: true, limit: 100 }),
     enabled: !!repoId,
     staleTime: 2 * 60 * 1000,
   })
@@ -166,17 +166,30 @@ export function ReceiptsHomePage() {
             {repo ? ` · ${repo.owner}/${repo.name}` : ''}
           </p>
         </div>
-        {repoId && (
-          <button
-            className="flex-shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-[#333] px-3 py-1.5 text-xs text-[#666] hover:text-[#aaa] hover:border-[#555] transition-colors disabled:opacity-40"
-            disabled={syncRepo.isPending}
-            onClick={() => syncRepo.mutate(repoId)}
-            title="Re-import the last 12 months of merged PRs"
-          >
-            <RefreshCw className={cn('w-3.5 h-3.5', syncRepo.isPending && 'animate-spin')} />
-            {syncRepo.isPending ? 'Syncing…' : 'Re-sync'}
-          </button>
-        )}
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {repoId && checkRunOn && (
+            <button
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#4f8ef7]/40 px-3 py-1.5 text-xs text-[#4f8ef7] hover:text-[#6fa8f7] hover:border-[#4f8ef7]/60 transition-colors disabled:opacity-40"
+              disabled={triggerChecks.isPending}
+              onClick={() => triggerChecks.mutate(repoId)}
+              title="Post Grassion Merge Receipt check runs on all open PRs"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              {triggerChecks.isPending ? 'Posting…' : triggerChecks.isSuccess ? 'Posted ✓' : 'Post checks'}
+            </button>
+          )}
+          {repoId && (
+            <button
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#333] px-3 py-1.5 text-xs text-[#666] hover:text-[#aaa] hover:border-[#555] transition-colors disabled:opacity-40"
+              disabled={syncRepo.isPending}
+              onClick={() => syncRepo.mutate(repoId)}
+              title="Re-import the last 12 months of merged PRs"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5', syncRepo.isPending && 'animate-spin')} />
+              {syncRepo.isPending ? 'Syncing…' : 'Re-sync'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Get Started — hidden once all 4 steps done */}

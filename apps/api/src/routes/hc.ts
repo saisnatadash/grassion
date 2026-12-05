@@ -1042,7 +1042,7 @@ hcRouter.get('/api/hc/:repoId/receipts', requireAuth, async (req: Request, res: 
   const isTeamPlan = isProOrAbove(teamForReceipts?.plan ?? '')
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
 
-  // All merged PRs for this repo
+  // All merged PRs for this repo — push noReview to DB so LIMIT applies after filtering
   const prs = await db
     .select({
       number: pullRequests.githubPrNumber,
@@ -1060,6 +1060,7 @@ hcRouter.get('/api/hc/:repoId/receipts', requireAuth, async (req: Request, res: 
       eq(pullRequests.teamId, sess.teamId),
       isNotNull(pullRequests.mergedAt),
       ...(isTeamPlan ? [] : [gte(pullRequests.mergedAt, thirtyDaysAgo)]),
+      ...(q.noReview === 'true' ? [sql`(${pullRequests.reviewCount} = 0 OR ${pullRequests.reviewCount} IS NULL)`] : []),
     ))
     .orderBy(desc(pullRequests.mergedAt))
     .limit(limit)
@@ -1425,14 +1426,14 @@ hcRouter.post('/api/hc/:repoId/trigger-checks', requireAuth, requireRole('owner'
     let triggered = 0
     for (const pr of openPrs) {
       try {
-        const { data } = await (octokit as any).rest.pulls.get({
+        const { data } = await octokit.pulls.get({
           owner: repoRow.owner,
           repo: repoRow.name,
           pull_number: pr.githubPrNumber,
-        }) as { data: { head: { sha: string }; user: { login: string } | null } }
+        })
         const headSha = data.head.sha
         await runHcCheckForPr({
-          octokit: octokit as any,
+          octokit,
           owner: repoRow.owner,
           repoName: repoRow.name,
           headSha,
